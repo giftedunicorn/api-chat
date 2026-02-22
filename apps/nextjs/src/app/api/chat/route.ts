@@ -1,5 +1,4 @@
-import { chatModel, systemPrompt } from "@acme/api/chat";
-import { streamText } from "ai";
+import { streamChat, type ChatMessage } from "@acme/api/chat";
 
 import { env } from "~/env";
 
@@ -7,15 +6,9 @@ import { env } from "~/env";
 void env.GOOGLE_GENERATIVE_AI_API_KEY;
 
 export async function POST(req: Request) {
-  const { messages } = (await req.json()) as {
-    messages: { role: "user" | "assistant"; content: string }[];
-  };
+  const { messages } = (await req.json()) as { messages: ChatMessage[] };
 
-  const result = streamText({
-    model: chatModel,
-    system: systemPrompt,
-    messages,
-  });
+  const result = streamChat(messages);
 
   return result.toDataStreamResponse();
 }
