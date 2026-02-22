@@ -6,6 +6,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./src/index.ts"
+    },
+    "./chat": {
+      "types": "./dist/chat.d.ts",
+      "default": "./src/chat.ts"
     }
   },
   "license": "MIT",
@@ -21,7 +25,9 @@
     "@acme/auth": "workspace:*",
     "@acme/db": "workspace:*",
     "@acme/validators": "workspace:*",
+    "@ai-sdk/google": "catalog:",
     "@trpc/server": "catalog:",
+    "ai": "catalog:",
     "superjson": "2.2.3",
     "zod": "catalog:"
   },
