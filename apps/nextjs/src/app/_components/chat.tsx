@@ -6,48 +6,56 @@ import { useEffect, useRef } from "react";
 import { Button } from "@acme/ui/button";
 import { Input } from "@acme/ui/input";
 
-// ─── Tool result shapes (mirror packages/api/src/tools) ──────────────────────
+// ─── Annotation types (mirror packages/api/src/langgraph/bridge.ts) ──────────
 
-interface WeatherResult {
+interface ToolStartAnnotation {
+  type: "tool_start";
+  toolName: string;
+  toolCallId: string;
+  args: Record<string, unknown>;
+}
+
+interface ToolEndAnnotation {
+  type: "tool_end";
+  toolName: string;
+  toolCallId: string;
+  result: unknown;
+}
+
+type ToolAnnotation = ToolStartAnnotation | ToolEndAnnotation;
+
+// Pull the per-message annotations and deduplicate by toolCallId so we
+// always show the latest state (start → end) for each tool call.
+function getToolEvents(annotations: unknown[] | undefined): ToolAnnotation[] {
+  if (!annotations?.length) return [];
+  const map = new Map<string, ToolAnnotation>();
+  for (const raw of annotations) {
+    const ann = raw as Partial<ToolAnnotation>;
+    if (
+      (ann.type === "tool_start" || ann.type === "tool_end") &&
+      ann.toolCallId
+    ) {
+      map.set(ann.toolCallId, ann as ToolAnnotation);
+    }
+  }
+  return [...map.values()];
+}
+
+// ─── Tool result types ────────────────────────────────────────────────────────
+
+interface WeatherSuccess {
   location: string;
-  condition: string;
   temperature: string;
+  condition: string;
   feelsLike: string;
   humidity: string;
   windSpeed: string;
-  error?: never;
 }
 
-interface WeatherError {
-  error: string;
-}
-
-interface SearchResult {
+interface SearchSuccess {
   query: string;
   results: { title: string; url: string; description: string }[];
-  error?: never;
 }
-
-interface SearchError {
-  error: string;
-}
-
-// ─── Tool invocation types ────────────────────────────────────────────────────
-
-type ToolInvocationState = "partial-call" | "call" | "result";
-
-interface ToolInvocation {
-  state: ToolInvocationState;
-  toolCallId: string;
-  toolName: string;
-  args: Record<string, unknown>;
-  result?: unknown;
-}
-
-type MessagePart =
-  | { type: "text"; text: string }
-  | { type: "tool-invocation"; toolInvocation: ToolInvocation }
-  | { type: string };
 
 // ─── Spinner ──────────────────────────────────────────────────────────────────
 
@@ -57,31 +65,37 @@ function Spinner() {
   );
 }
 
-// ─── Weather tool card ────────────────────────────────────────────────────────
+// ─── Weather card ─────────────────────────────────────────────────────────────
 
-function WeatherCard({ invocation }: { invocation: ToolInvocation }) {
-  const args = invocation.args as { location?: string };
+function WeatherCard({ ann }: { ann: ToolAnnotation }) {
+  const args = ann.args as { location?: string };
   const locationLabel = args.location ?? "…";
-  const isDone = invocation.state === "result";
+  const isDone = ann.type === "tool_end";
+
+  const base =
+    "flex w-fit items-center gap-2 rounded-lg border px-3 py-1.5 text-xs";
+  const theme =
+    "border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300";
+  const errTheme =
+    "border-red-200 bg-red-50 text-red-600 dark:border-red-800 dark:bg-red-950 dark:text-red-400";
 
   if (!isDone) {
     return (
-      <div className="flex w-fit items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-700 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300">
+      <div className={`${base} ${theme}`}>
         <span>🌤</span>
         <Spinner />
         <span>
-          Checking weather for{" "}
-          <span className="font-semibold">{locationLabel}</span>…
+          Checking weather for <span className="font-semibold">{locationLabel}</span>…
         </span>
       </div>
     );
   }
 
-  const result = invocation.result as WeatherResult | WeatherError;
+  const result = ann.result as WeatherSuccess | { error: string };
 
   if ("error" in result) {
     return (
-      <div className="flex w-fit items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-600 dark:border-red-800 dark:bg-red-950 dark:text-red-400">
+      <div className={`${base} ${errTheme}`}>
         <span>🌤</span>
         <span>⚠ {result.error}</span>
       </div>
@@ -89,7 +103,7 @@ function WeatherCard({ invocation }: { invocation: ToolInvocation }) {
   }
 
   return (
-    <div className="flex w-fit items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-700 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300">
+    <div className={`${base} ${theme}`}>
       <span>🌤</span>
       <span className="text-emerald-600 dark:text-emerald-400">✓</span>
       <span>
@@ -102,31 +116,37 @@ function WeatherCard({ invocation }: { invocation: ToolInvocation }) {
   );
 }
 
-// ─── Web search tool card ─────────────────────────────────────────────────────
+// ─── Search card ──────────────────────────────────────────────────────────────
 
-function SearchCard({ invocation }: { invocation: ToolInvocation }) {
-  const args = invocation.args as { query?: string };
+function SearchCard({ ann }: { ann: ToolAnnotation }) {
+  const args = ann.args as { query?: string };
   const queryLabel = args.query ?? "…";
-  const isDone = invocation.state === "result";
+  const isDone = ann.type === "tool_end";
+
+  const base =
+    "flex w-fit items-center gap-2 rounded-lg border px-3 py-1.5 text-xs";
+  const theme =
+    "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-300";
+  const errTheme =
+    "border-red-200 bg-red-50 text-red-600 dark:border-red-800 dark:bg-red-950 dark:text-red-400";
 
   if (!isDone) {
     return (
-      <div className="flex w-fit items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs text-violet-700 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-300">
+      <div className={`${base} ${theme}`}>
         <span>🔍</span>
         <Spinner />
         <span>
-          Searching the web for{" "}
-          <span className="font-semibold">"{queryLabel}"</span>…
+          Searching the web for <span className="font-semibold">"{queryLabel}"</span>…
         </span>
       </div>
     );
   }
 
-  const result = invocation.result as SearchResult | SearchError;
+  const result = ann.result as SearchSuccess | { error: string };
 
   if ("error" in result) {
     return (
-      <div className="flex w-fit items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-600 dark:border-red-800 dark:bg-red-950 dark:text-red-400">
+      <div className={`${base} ${errTheme}`}>
         <span>🔍</span>
         <span>⚠ {result.error}</span>
       </div>
@@ -134,45 +154,35 @@ function SearchCard({ invocation }: { invocation: ToolInvocation }) {
   }
 
   return (
-    <div className="flex w-fit items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs text-violet-700 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-300">
+    <div className={`${base} ${theme}`}>
       <span>🔍</span>
       <span className="text-emerald-600 dark:text-emerald-400">✓</span>
       <span>
-        Found{" "}
-        <span className="font-semibold">{result.results.length} results</span>{" "}
+        Found <span className="font-semibold">{result.results.length} results</span>{" "}
         for <span className="font-semibold">"{result.query}"</span>
       </span>
     </div>
   );
 }
 
-// ─── Generic fallback card ────────────────────────────────────────────────────
-
-function GenericToolCard({ invocation }: { invocation: ToolInvocation }) {
-  const isDone = invocation.state === "result";
+function ToolCard({ ann }: { ann: ToolAnnotation }) {
+  if (ann.toolName === "weather") return <WeatherCard ann={ann} />;
+  if (ann.toolName === "web_search") return <SearchCard ann={ann} />;
+  // Generic fallback for future tools
   return (
     <div className="flex w-fit items-center gap-2 rounded-lg border bg-muted px-3 py-1.5 text-xs text-muted-foreground">
       <span>⚙</span>
-      {!isDone && <Spinner />}
-      {isDone && <span className="text-emerald-600 dark:text-emerald-400">✓</span>}
+      {ann.type === "tool_start" ? <Spinner /> : <span className="text-emerald-600">✓</span>}
       <span>
-        {isDone
-          ? `${invocation.toolName} completed`
-          : `Running ${invocation.toolName}…`}
+        {ann.type === "tool_start"
+          ? `Running ${ann.toolName}…`
+          : `${ann.toolName} done`}
       </span>
     </div>
   );
 }
 
-// ─── Dispatcher ───────────────────────────────────────────────────────────────
-
-function ToolCard({ invocation }: { invocation: ToolInvocation }) {
-  if (invocation.toolName === "weather") return <WeatherCard invocation={invocation} />;
-  if (invocation.toolName === "web_search") return <SearchCard invocation={invocation} />;
-  return <GenericToolCard invocation={invocation} />;
-}
-
-// ─── Thinking dots (only before first part arrives) ──────────────────────────
+// ─── Thinking dots ────────────────────────────────────────────────────────────
 
 function ThinkingDots() {
   return (
@@ -198,11 +208,8 @@ export function ChatInterface() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Show generic dots only before the assistant has emitted any part at all
-  const lastMsg = messages[messages.length - 1];
   const isThinking =
-    isLoading &&
-    lastMsg?.role === "user";
+    isLoading && messages[messages.length - 1]?.role === "user";
 
   return (
     <div className="flex h-[calc(100vh-4rem)] flex-col">
@@ -231,31 +238,27 @@ export function ChatInterface() {
                 </div>
               ) : (
                 <div className="max-w-[85%] space-y-2">
-                  {(m.parts as MessagePart[] | undefined)?.map((part, i) => {
-                    if (part.type === "tool-invocation") {
-                      return (
-                        <ToolCard key={i} invocation={part.toolInvocation} />
-                      );
-                    }
-                    if (part.type === "text" && part.text) {
-                      return (
-                        <div key={i} className="rounded-2xl bg-muted px-4 py-2.5">
-                          <p className="whitespace-pre-wrap text-sm">{part.text}</p>
-                        </div>
-                      );
-                    }
-                    return null;
-                  }) ??
-                    (m.content && (
-                      <div className="rounded-2xl bg-muted px-4 py-2.5">
-                        <p className="whitespace-pre-wrap text-sm">{m.content}</p>
-                      </div>
-                    ))}
+                  {/*
+                   * Tool cards — sourced from message.annotations (written by
+                   * the bridge via writeMessageAnnotation). Deduplicated by
+                   * toolCallId so tool_end overwrites tool_start in the map.
+                   */}
+                  {getToolEvents(m.annotations).map((ann, i) => (
+                    <ToolCard key={`${ann.toolCallId}-${i}`} ann={ann} />
+                  ))}
+
+                  {/* Streamed text response */}
+                  {m.content && (
+                    <div className="rounded-2xl bg-muted px-4 py-2.5">
+                      <p className="whitespace-pre-wrap text-sm">{m.content}</p>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           ))}
 
+          {/* Generic dots — only before first annotation or text arrives */}
           {isThinking && <ThinkingDots />}
 
           {error && (
