@@ -18,6 +18,7 @@ export const env = createEnv({
   server: {
     POSTGRES_URL: z.url(),
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1),
+    BRAVE_SEARCH_API_KEY: z.string().min(1).optional(),
   },
 
   /**
