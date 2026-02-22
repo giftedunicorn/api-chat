@@ -1,4 +1,5 @@
-import { streamChat, type ChatMessage } from "@acme/api/chat";
+import type { ChatMessage } from "@acme/api/chat";
+import { streamChat } from "@acme/api/chat";
 
 import { env } from "~/env";
 
