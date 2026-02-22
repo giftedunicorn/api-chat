@@ -1,7 +1,4 @@
-import { tool } from "ai";
-import { z } from "zod";
-
-// ─── Shared types ─────────────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 interface GeoResult {
   latitude: number;
@@ -35,7 +32,7 @@ export interface WeatherError {
 
 export type WeatherResult = WeatherSuccess | WeatherError;
 
-// ─── Shared execute function (used by AI SDK tool and LangChain tool) ─────────
+// ─── Execute ──────────────────────────────────────────────────────────────────
 
 function describeWeatherCode(code: number): string {
   if (code === 0) return "Clear sky";
@@ -80,16 +77,3 @@ export async function executeWeather({
     windSpeed: `${c.wind_speed_10m} km/h`,
   };
 }
-
-// ─── AI SDK tool wrapper ──────────────────────────────────────────────────────
-
-export const weatherTool = tool({
-  description:
-    "Get current weather conditions for any city or location in the world.",
-  parameters: z.object({
-    location: z
-      .string()
-      .describe("City name or location, e.g. 'Tokyo' or 'New York, NY'"),
-  }),
-  execute: executeWeather,
-});

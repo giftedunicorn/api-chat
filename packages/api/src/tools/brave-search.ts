@@ -1,7 +1,4 @@
-import { tool } from "ai";
-import { z } from "zod";
-
-// ─── Shared types ─────────────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 interface BraveWebResult {
   title: string;
@@ -24,7 +21,7 @@ export interface SearchError {
 
 export type SearchResult = SearchSuccess | SearchError;
 
-// ─── Shared execute function (used by AI SDK tool and LangChain tool) ─────────
+// ─── Execute ──────────────────────────────────────────────────────────────────
 
 export async function executeBraveSearch({
   query,
@@ -69,20 +66,3 @@ export async function executeBraveSearch({
       })) ?? [],
   };
 }
-
-// ─── AI SDK tool wrapper ──────────────────────────────────────────────────────
-
-export const braveSearchTool = tool({
-  description:
-    "Search the web for current information, news, or any topic using Brave Search.",
-  parameters: z.object({
-    query: z.string().describe("The search query"),
-    count: z
-      .number()
-      .min(1)
-      .max(10)
-      .default(5)
-      .describe("Number of results to return (1–10)"),
-  }),
-  execute: executeBraveSearch,
-});
