@@ -1,6 +1,17 @@
 import { google } from "@ai-sdk/google";
+import { streamText } from "ai";
 
-export const chatModel = google("gemini-2.0-flash");
+export type ChatMessage = { role: "user" | "assistant"; content: string };
 
-export const systemPrompt =
+const chatModel = google("gemini-2.0-flash");
+
+const systemPrompt =
   "You are a helpful AI assistant. Answer questions clearly and concisely.";
+
+export function streamChat(messages: ChatMessage[]) {
+  return streamText({
+    model: chatModel,
+    system: systemPrompt,
+    messages,
+  });
+}
