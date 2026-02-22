@@ -6,7 +6,33 @@ import { useEffect, useRef } from "react";
 import { Button } from "@acme/ui/button";
 import { Input } from "@acme/ui/input";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// ─── Tool result shapes (mirror packages/api/src/tools) ──────────────────────
+
+interface WeatherResult {
+  location: string;
+  condition: string;
+  temperature: string;
+  feelsLike: string;
+  humidity: string;
+  windSpeed: string;
+  error?: never;
+}
+
+interface WeatherError {
+  error: string;
+}
+
+interface SearchResult {
+  query: string;
+  results: { title: string; url: string; description: string }[];
+  error?: never;
+}
+
+interface SearchError {
+  error: string;
+}
+
+// ─── Tool invocation types ────────────────────────────────────────────────────
 
 type ToolInvocationState = "partial-call" | "call" | "result";
 
@@ -23,49 +49,130 @@ type MessagePart =
   | { type: "tool-invocation"; toolInvocation: ToolInvocation }
   | { type: string };
 
-// ─── Tool status card ─────────────────────────────────────────────────────────
+// ─── Spinner ──────────────────────────────────────────────────────────────────
 
-const TOOL_META: Record<string, { icon: string; verb: string }> = {
-  weather: { icon: "🌤", verb: "Checking weather" },
-  web_search: { icon: "🔍", verb: "Searching the web" },
-};
+function Spinner() {
+  return (
+    <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+  );
+}
 
-function ToolCard({ invocation }: { invocation: ToolInvocation }) {
-  const meta = TOOL_META[invocation.toolName] ?? {
-    icon: "⚙",
-    verb: `Running ${invocation.toolName}`,
-  };
+// ─── Weather tool card ────────────────────────────────────────────────────────
+
+function WeatherCard({ invocation }: { invocation: ToolInvocation }) {
+  const args = invocation.args as { location?: string };
+  const locationLabel = args.location ?? "…";
   const isDone = invocation.state === "result";
 
-  // Build a human-readable detail string from the tool args
-  const detail =
-    invocation.toolName === "weather"
-      ? `for "${String(invocation.args.location ?? "")}"`
-      : invocation.toolName === "web_search"
-        ? `"${String(invocation.args.query ?? "")}"`
-        : "";
+  if (!isDone) {
+    return (
+      <div className="flex w-fit items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-700 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300">
+        <span>🌤</span>
+        <Spinner />
+        <span>
+          Checking weather for{" "}
+          <span className="font-semibold">{locationLabel}</span>…
+        </span>
+      </div>
+    );
+  }
+
+  const result = invocation.result as WeatherResult | WeatherError;
+
+  if ("error" in result) {
+    return (
+      <div className="flex w-fit items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-600 dark:border-red-800 dark:bg-red-950 dark:text-red-400">
+        <span>🌤</span>
+        <span>⚠ {result.error}</span>
+      </div>
+    );
+  }
 
   return (
-    <div
-      className={`flex w-fit items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
-        isDone
-          ? "border-border bg-muted/40 text-muted-foreground"
-          : "border-primary/30 bg-primary/5 text-primary"
-      }`}
-    >
-      <span>{meta.icon}</span>
-      {!isDone && (
-        <span className="inline-block animate-spin text-[10px]">⟳</span>
-      )}
-      {isDone && <span className="text-emerald-500">✓</span>}
+    <div className="flex w-fit items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-700 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300">
+      <span>🌤</span>
+      <span className="text-emerald-600 dark:text-emerald-400">✓</span>
       <span>
-        {isDone ? `${meta.verb} done` : `${meta.verb} ${detail}`}
+        <span className="font-semibold">{result.location}</span>
+        {" · "}
+        {result.temperature} · {result.condition} · 💧{result.humidity} · 💨
+        {result.windSpeed}
       </span>
     </div>
   );
 }
 
-// ─── Thinking dots ────────────────────────────────────────────────────────────
+// ─── Web search tool card ─────────────────────────────────────────────────────
+
+function SearchCard({ invocation }: { invocation: ToolInvocation }) {
+  const args = invocation.args as { query?: string };
+  const queryLabel = args.query ?? "…";
+  const isDone = invocation.state === "result";
+
+  if (!isDone) {
+    return (
+      <div className="flex w-fit items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs text-violet-700 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-300">
+        <span>🔍</span>
+        <Spinner />
+        <span>
+          Searching the web for{" "}
+          <span className="font-semibold">"{queryLabel}"</span>…
+        </span>
+      </div>
+    );
+  }
+
+  const result = invocation.result as SearchResult | SearchError;
+
+  if ("error" in result) {
+    return (
+      <div className="flex w-fit items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-600 dark:border-red-800 dark:bg-red-950 dark:text-red-400">
+        <span>🔍</span>
+        <span>⚠ {result.error}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex w-fit items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs text-violet-700 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-300">
+      <span>🔍</span>
+      <span className="text-emerald-600 dark:text-emerald-400">✓</span>
+      <span>
+        Found{" "}
+        <span className="font-semibold">{result.results.length} results</span>{" "}
+        for <span className="font-semibold">"{result.query}"</span>
+      </span>
+    </div>
+  );
+}
+
+// ─── Generic fallback card ────────────────────────────────────────────────────
+
+function GenericToolCard({ invocation }: { invocation: ToolInvocation }) {
+  const isDone = invocation.state === "result";
+  return (
+    <div className="flex w-fit items-center gap-2 rounded-lg border bg-muted px-3 py-1.5 text-xs text-muted-foreground">
+      <span>⚙</span>
+      {!isDone && <Spinner />}
+      {isDone && <span className="text-emerald-600 dark:text-emerald-400">✓</span>}
+      <span>
+        {isDone
+          ? `${invocation.toolName} completed`
+          : `Running ${invocation.toolName}…`}
+      </span>
+    </div>
+  );
+}
+
+// ─── Dispatcher ───────────────────────────────────────────────────────────────
+
+function ToolCard({ invocation }: { invocation: ToolInvocation }) {
+  if (invocation.toolName === "weather") return <WeatherCard invocation={invocation} />;
+  if (invocation.toolName === "web_search") return <SearchCard invocation={invocation} />;
+  return <GenericToolCard invocation={invocation} />;
+}
+
+// ─── Thinking dots (only before first part arrives) ──────────────────────────
 
 function ThinkingDots() {
   return (
@@ -91,10 +198,11 @@ export function ChatInterface() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // True while the assistant hasn't emitted any parts yet for the latest turn
+  // Show generic dots only before the assistant has emitted any part at all
+  const lastMsg = messages[messages.length - 1];
   const isThinking =
     isLoading &&
-    messages[messages.length - 1]?.role === "user";
+    lastMsg?.role === "user";
 
   return (
     <div className="flex h-[calc(100vh-4rem)] flex-col">
@@ -105,7 +213,7 @@ export function ChatInterface() {
             <div className="space-y-1 text-center">
               <p className="text-base font-medium">What can I help you with?</p>
               <p className="text-sm text-muted-foreground">
-                Ask me anything — I can check weather or search the web.
+                I can check weather or search the web in real time.
               </p>
             </div>
           </div>
@@ -118,42 +226,29 @@ export function ChatInterface() {
               className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
             >
               {m.role === "user" ? (
-                // ── User bubble ──
                 <div className="max-w-[80%] rounded-2xl bg-primary px-4 py-2.5 text-primary-foreground">
                   <p className="whitespace-pre-wrap text-sm">{m.content}</p>
                 </div>
               ) : (
-                // ── Assistant turn: render each part in order ──
                 <div className="max-w-[85%] space-y-2">
                   {(m.parts as MessagePart[] | undefined)?.map((part, i) => {
                     if (part.type === "tool-invocation") {
                       return (
-                        <ToolCard
-                          key={i}
-                          invocation={part.toolInvocation}
-                        />
+                        <ToolCard key={i} invocation={part.toolInvocation} />
                       );
                     }
                     if (part.type === "text" && part.text) {
                       return (
-                        <div
-                          key={i}
-                          className="rounded-2xl bg-muted px-4 py-2.5"
-                        >
-                          <p className="whitespace-pre-wrap text-sm">
-                            {part.text}
-                          </p>
+                        <div key={i} className="rounded-2xl bg-muted px-4 py-2.5">
+                          <p className="whitespace-pre-wrap text-sm">{part.text}</p>
                         </div>
                       );
                     }
                     return null;
                   }) ??
-                    // Fallback for messages that have no parts yet
                     (m.content && (
                       <div className="rounded-2xl bg-muted px-4 py-2.5">
-                        <p className="whitespace-pre-wrap text-sm">
-                          {m.content}
-                        </p>
+                        <p className="whitespace-pre-wrap text-sm">{m.content}</p>
                       </div>
                     ))}
                 </div>
@@ -161,14 +256,11 @@ export function ChatInterface() {
             </div>
           ))}
 
-          {/* Thinking indicator — shown before the first assistant part arrives */}
           {isThinking && <ThinkingDots />}
 
           {error && (
             <div className="flex justify-center">
-              <p className="text-sm text-destructive">
-                Error: {error.message}
-              </p>
+              <p className="text-sm text-destructive">Error: {error.message}</p>
             </div>
           )}
 
@@ -178,10 +270,7 @@ export function ChatInterface() {
 
       {/* ── Input bar ── */}
       <div className="border-t p-4">
-        <form
-          onSubmit={handleSubmit}
-          className="mx-auto flex max-w-2xl gap-2"
-        >
+        <form onSubmit={handleSubmit} className="mx-auto flex max-w-2xl gap-2">
           <Input
             value={input}
             onChange={handleInputChange}
