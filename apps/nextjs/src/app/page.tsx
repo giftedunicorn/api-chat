@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { HydrateClient, prefetch, trpc } from "~/trpc/server";
@@ -19,6 +20,13 @@ export default function HomePage() {
             Create <span className="text-primary">T3</span> Turbo
           </h1>
           <AuthShowcase />
+
+          <Link
+            href="/chat"
+            className="rounded-full bg-primary px-6 py-2 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
+          >
+            Open AI Chat →
+          </Link>
 
           <CreatePostForm />
           <div className="w-full max-w-2xl overflow-y-scroll">
