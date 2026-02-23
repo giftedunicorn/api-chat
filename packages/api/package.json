@@ -25,6 +25,7 @@
     "@acme/auth": "workspace:*",
     "@acme/db": "workspace:*",
     "@acme/validators": "workspace:*",
+    "@ai-sdk/langchain": "catalog:",
     "@langchain/core": "catalog:",
     "@langchain/google-genai": "catalog:",
     "@langchain/langgraph": "catalog:",
