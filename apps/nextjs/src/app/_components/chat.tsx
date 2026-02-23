@@ -1,47 +1,13 @@
 "use client";
 
+import { type DynamicToolUIPart, type TextUIPart } from "ai";
 import { useChat } from "@ai-sdk/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@acme/ui/button";
 import { Input } from "@acme/ui/input";
 
-// ─── Annotation types (mirror packages/api/src/langgraph/bridge.ts) ──────────
-
-interface ToolStartAnnotation {
-  type: "tool_start";
-  toolName: string;
-  toolCallId: string;
-  args: Record<string, unknown>;
-}
-
-interface ToolEndAnnotation {
-  type: "tool_end";
-  toolName: string;
-  toolCallId: string;
-  result: unknown;
-}
-
-type ToolAnnotation = ToolStartAnnotation | ToolEndAnnotation;
-
-// Pull the per-message annotations and deduplicate by toolCallId so we
-// always show the latest state (start → end) for each tool call.
-function getToolEvents(annotations: unknown[] | undefined): ToolAnnotation[] {
-  if (!annotations?.length) return [];
-  const map = new Map<string, ToolAnnotation>();
-  for (const raw of annotations) {
-    const ann = raw as Partial<ToolAnnotation>;
-    if (
-      (ann.type === "tool_start" || ann.type === "tool_end") &&
-      ann.toolCallId
-    ) {
-      map.set(ann.toolCallId, ann as ToolAnnotation);
-    }
-  }
-  return [...map.values()];
-}
-
-// ─── Tool result types ────────────────────────────────────────────────────────
+// ─── Tool result types (match what langgraph/tools.ts JSON-serialises) ────────
 
 interface WeatherSuccess {
   location: string;
@@ -57,6 +23,18 @@ interface SearchSuccess {
   results: { title: string; url: string; description: string }[];
 }
 
+// Parse the raw tool output (a JSON string from our LangChain tools).
+function parseOutput(output: unknown): unknown {
+  if (typeof output === "string") {
+    try {
+      return JSON.parse(output);
+    } catch {
+      return output;
+    }
+  }
+  return output;
+}
+
 // ─── Spinner ──────────────────────────────────────────────────────────────────
 
 function Spinner() {
@@ -67,11 +45,7 @@ function Spinner() {
 
 // ─── Weather card ─────────────────────────────────────────────────────────────
 
-function WeatherCard({ ann }: { ann: ToolAnnotation }) {
-  const args = ann.args as { location?: string };
-  const locationLabel = args.location ?? "…";
-  const isDone = ann.type === "tool_end";
-
+function WeatherCard({ part }: { part: DynamicToolUIPart }) {
   const base =
     "flex w-fit items-center gap-2 rounded-lg border px-3 py-1.5 text-xs";
   const theme =
@@ -79,25 +53,52 @@ function WeatherCard({ ann }: { ann: ToolAnnotation }) {
   const errTheme =
     "border-red-200 bg-red-50 text-red-600 dark:border-red-800 dark:bg-red-950 dark:text-red-400";
 
-  if (!isDone) {
+  const args = part.input as { location?: string } | undefined;
+  const locationLabel = args?.location ?? "…";
+
+  // Still waiting for the model to finish sending tool args
+  if (part.state === "input-streaming") {
+    return (
+      <div className={`${base} ${theme}`}>
+        <span>🌤</span>
+        <Spinner />
+        <span>Checking weather…</span>
+      </div>
+    );
+  }
+
+  // Args complete, tool not yet executed
+  if (part.state === "input-available") {
     return (
       <div className={`${base} ${theme}`}>
         <span>🌤</span>
         <Spinner />
         <span>
-          Checking weather for <span className="font-semibold">{locationLabel}</span>…
+          Checking weather for{" "}
+          <span className="font-semibold">{locationLabel}</span>…
         </span>
       </div>
     );
   }
 
-  const result = ann.result as WeatherSuccess | { error: string };
-
-  if ("error" in result) {
+  // Tool errored
+  if (part.state === "output-error") {
     return (
       <div className={`${base} ${errTheme}`}>
         <span>🌤</span>
-        <span>⚠ {result.error}</span>
+        <span>⚠ {part.errorText}</span>
+      </div>
+    );
+  }
+
+  // Tool completed — parse the JSON string returned by our LangChain tool
+  const result = parseOutput(part.output) as WeatherSuccess | string;
+
+  if (typeof result === "string") {
+    return (
+      <div className={`${base} ${errTheme}`}>
+        <span>🌤</span>
+        <span>⚠ {result}</span>
       </div>
     );
   }
@@ -118,11 +119,7 @@ function WeatherCard({ ann }: { ann: ToolAnnotation }) {
 
 // ─── Search card ──────────────────────────────────────────────────────────────
 
-function SearchCard({ ann }: { ann: ToolAnnotation }) {
-  const args = ann.args as { query?: string };
-  const queryLabel = args.query ?? "…";
-  const isDone = ann.type === "tool_end";
-
+function SearchCard({ part }: { part: DynamicToolUIPart }) {
   const base =
     "flex w-fit items-center gap-2 rounded-lg border px-3 py-1.5 text-xs";
   const theme =
@@ -130,25 +127,48 @@ function SearchCard({ ann }: { ann: ToolAnnotation }) {
   const errTheme =
     "border-red-200 bg-red-50 text-red-600 dark:border-red-800 dark:bg-red-950 dark:text-red-400";
 
-  if (!isDone) {
+  const args = part.input as { query?: string } | undefined;
+  const queryLabel = args?.query ?? "…";
+
+  if (part.state === "input-streaming") {
+    return (
+      <div className={`${base} ${theme}`}>
+        <span>🔍</span>
+        <Spinner />
+        <span>Searching the web…</span>
+      </div>
+    );
+  }
+
+  if (part.state === "input-available") {
     return (
       <div className={`${base} ${theme}`}>
         <span>🔍</span>
         <Spinner />
         <span>
-          Searching the web for <span className="font-semibold">"{queryLabel}"</span>…
+          Searching the web for{" "}
+          <span className="font-semibold">"{queryLabel}"</span>…
         </span>
       </div>
     );
   }
 
-  const result = ann.result as SearchSuccess | { error: string };
-
-  if ("error" in result) {
+  if (part.state === "output-error") {
     return (
       <div className={`${base} ${errTheme}`}>
         <span>🔍</span>
-        <span>⚠ {result.error}</span>
+        <span>⚠ {part.errorText}</span>
+      </div>
+    );
+  }
+
+  const result = parseOutput(part.output) as SearchSuccess | string;
+
+  if (typeof result === "string") {
+    return (
+      <div className={`${base} ${errTheme}`}>
+        <span>🔍</span>
+        <span>⚠ {result}</span>
       </div>
     );
   }
@@ -158,28 +178,37 @@ function SearchCard({ ann }: { ann: ToolAnnotation }) {
       <span>🔍</span>
       <span className="text-emerald-600 dark:text-emerald-400">✓</span>
       <span>
-        Found <span className="font-semibold">{result.results.length} results</span>{" "}
+        Found{" "}
+        <span className="font-semibold">{result.results.length} results</span>{" "}
         for <span className="font-semibold">"{result.query}"</span>
       </span>
     </div>
   );
 }
 
-function ToolCard({ ann }: { ann: ToolAnnotation }) {
-  if (ann.toolName === "weather") return <WeatherCard ann={ann} />;
-  if (ann.toolName === "web_search") return <SearchCard ann={ann} />;
-  // Generic fallback for future tools
+// Generic fallback for unknown tools
+function GenericToolCard({ part }: { part: DynamicToolUIPart }) {
+  const isDone =
+    part.state === "output-available" || part.state === "output-error";
   return (
     <div className="flex w-fit items-center gap-2 rounded-lg border bg-muted px-3 py-1.5 text-xs text-muted-foreground">
       <span>⚙</span>
-      {ann.type === "tool_start" ? <Spinner /> : <span className="text-emerald-600">✓</span>}
+      {isDone ? (
+        <span className="text-emerald-600">✓</span>
+      ) : (
+        <Spinner />
+      )}
       <span>
-        {ann.type === "tool_start"
-          ? `Running ${ann.toolName}…`
-          : `${ann.toolName} done`}
+        {isDone ? `${part.toolName} done` : `Running ${part.toolName}…`}
       </span>
     </div>
   );
+}
+
+function ToolCard({ part }: { part: DynamicToolUIPart }) {
+  if (part.toolName === "weather") return <WeatherCard part={part} />;
+  if (part.toolName === "web_search") return <SearchCard part={part} />;
+  return <GenericToolCard part={part} />;
 }
 
 // ─── Thinking dots ────────────────────────────────────────────────────────────
@@ -199,17 +228,27 @@ function ThinkingDots() {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function ChatInterface() {
-  const { messages, input, handleInputChange, handleSubmit, isLoading, error } =
-    useChat({ api: "/api/chat" });
+  // useChat v3: input/handleSubmit removed — manage input state yourself
+  const { messages, status, sendMessage, error } = useChat();
 
+  const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const isThinking =
-    isLoading && messages[messages.length - 1]?.role === "user";
+  const isLoading = status === "submitted" || status === "streaming";
+
+  // Show thinking dots only while the server hasn't sent anything yet
+  const isThinking = status === "submitted";
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!input.trim() || isLoading) return;
+    void sendMessage({ text: input });
+    setInput("");
+  }
 
   return (
     <div className="flex h-[calc(100vh-4rem)] flex-col">
@@ -227,38 +266,53 @@ export function ChatInterface() {
         )}
 
         <div className="mx-auto max-w-2xl space-y-6">
-          {messages.map((m) => (
-            <div
-              key={m.id}
-              className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
-            >
-              {m.role === "user" ? (
-                <div className="max-w-[80%] rounded-2xl bg-primary px-4 py-2.5 text-primary-foreground">
-                  <p className="whitespace-pre-wrap text-sm">{m.content}</p>
-                </div>
-              ) : (
-                <div className="max-w-[85%] space-y-2">
-                  {/*
-                   * Tool cards — sourced from message.annotations (written by
-                   * the bridge via writeMessageAnnotation). Deduplicated by
-                   * toolCallId so tool_end overwrites tool_start in the map.
-                   */}
-                  {getToolEvents(m.annotations).map((ann, i) => (
-                    <ToolCard key={`${ann.toolCallId}-${i}`} ann={ann} />
-                  ))}
+          {messages.map((m) => {
+            // Collect text from all text parts
+            const textContent = m.parts
+              .filter((p): p is TextUIPart => p.type === "text")
+              .map((p) => p.text)
+              .join("");
 
-                  {/* Streamed text response */}
-                  {m.content && (
-                    <div className="rounded-2xl bg-muted px-4 py-2.5">
-                      <p className="whitespace-pre-wrap text-sm">{m.content}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
+            // Collect tool invocations (dynamic tools from LangGraph)
+            const toolParts = m.parts.filter(
+              (p): p is DynamicToolUIPart => p.type === "dynamic-tool",
+            );
 
-          {/* Generic dots — only before first annotation or text arrives */}
+            return (
+              <div
+                key={m.id}
+                className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+              >
+                {m.role === "user" ? (
+                  <div className="max-w-[80%] rounded-2xl bg-primary px-4 py-2.5 text-primary-foreground">
+                    <p className="whitespace-pre-wrap text-sm">{textContent}</p>
+                  </div>
+                ) : (
+                  <div className="max-w-[85%] space-y-2">
+                    {/*
+                     * Tool cards — sourced from message.parts (DynamicToolUIPart).
+                     * Each part transitions through states automatically:
+                     *   input-streaming → input-available → output-available/output-error
+                     */}
+                    {toolParts.map((part) => (
+                      <ToolCard key={part.toolCallId} part={part} />
+                    ))}
+
+                    {/* Streamed text response */}
+                    {textContent && (
+                      <div className="rounded-2xl bg-muted px-4 py-2.5">
+                        <p className="whitespace-pre-wrap text-sm">
+                          {textContent}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {/* Thinking dots — shown while waiting for the first server chunk */}
           {isThinking && <ThinkingDots />}
 
           {error && (
@@ -276,7 +330,7 @@ export function ChatInterface() {
         <form onSubmit={handleSubmit} className="mx-auto flex max-w-2xl gap-2">
           <Input
             value={input}
-            onChange={handleInputChange}
+            onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about weather, search the web, or anything else…"
             disabled={isLoading}
             className="flex-1"
