@@ -30,5 +30,5 @@ const systemPrompt = [
 export const agent = createReactAgent({
   llm: model,
   tools: [weatherLCTool, braveSearchLCTool],
-  messageModifier: systemPrompt,
+  prompt: systemPrompt,
 });
