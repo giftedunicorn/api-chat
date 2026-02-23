@@ -1,7 +1,6 @@
-import { HumanMessage, AIMessage } from "@langchain/core/messages";
-import { createDataStreamResponse } from "ai";
+import { createUIMessageStreamResponse, type UIMessage } from "ai";
 
-import { agent, bridgeLangGraphToDataStream } from "@acme/api/langgraph";
+import { createAgentStream } from "@acme/api/langgraph";
 
 import { env } from "~/env";
 
@@ -11,22 +10,10 @@ export const maxDuration = 60;
 // Validate the API key at startup
 void env.GOOGLE_GENERATIVE_AI_API_KEY;
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
-
 export async function POST(req: Request) {
-  const { messages } = (await req.json()) as { messages: ChatMessage[] };
+  const { messages } = (await req.json()) as { messages: UIMessage[] };
 
-  const lcMessages = messages.map((m) =>
-    m.role === "user" ? new HumanMessage(m.content) : new AIMessage(m.content),
-  );
-
-  return createDataStreamResponse({
-    execute: async (dataStream) => {
-      const eventStream = agent.streamEvents(
-        { messages: lcMessages },
-        { version: "v2" },
-      );
-      await bridgeLangGraphToDataStream(eventStream, dataStream);
-    },
+  return createUIMessageStreamResponse({
+    stream: await createAgentStream(messages),
   });
 }
