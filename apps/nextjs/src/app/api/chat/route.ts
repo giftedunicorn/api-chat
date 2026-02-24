@@ -1,4 +1,5 @@
-import { createUIMessageStreamResponse, type UIMessage } from "ai";
+import type { UIMessage } from "ai";
+import { createUIMessageStreamResponse } from "ai";
 
 import { createAgentStream } from "@acme/api/langgraph";
 

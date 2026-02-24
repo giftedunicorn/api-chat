@@ -1,8 +1,8 @@
 "use client";
 
-import { type DynamicToolUIPart, type TextUIPart } from "ai";
-import { useChat } from "@ai-sdk/react";
+import type { DynamicToolUIPart, TextUIPart } from "ai";
 import { useEffect, useRef, useState } from "react";
+import { useChat } from "@ai-sdk/react";
 
 import { Button } from "@acme/ui/button";
 import { Input } from "@acme/ui/input";
@@ -191,13 +191,9 @@ function GenericToolCard({ part }: { part: DynamicToolUIPart }) {
   const isDone =
     part.state === "output-available" || part.state === "output-error";
   return (
-    <div className="flex w-fit items-center gap-2 rounded-lg border bg-muted px-3 py-1.5 text-xs text-muted-foreground">
+    <div className="bg-muted text-muted-foreground flex w-fit items-center gap-2 rounded-lg border px-3 py-1.5 text-xs">
       <span>⚙</span>
-      {isDone ? (
-        <span className="text-emerald-600">✓</span>
-      ) : (
-        <Spinner />
-      )}
+      {isDone ? <span className="text-emerald-600">✓</span> : <Spinner />}
       <span>
         {isDone ? `${part.toolName} done` : `Running ${part.toolName}…`}
       </span>
@@ -216,10 +212,10 @@ function ToolCard({ part }: { part: DynamicToolUIPart }) {
 function ThinkingDots() {
   return (
     <div className="flex justify-start">
-      <div className="flex items-center gap-1 rounded-2xl bg-muted px-4 py-3">
-        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.3s]" />
-        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.15s]" />
-        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60" />
+      <div className="bg-muted flex items-center gap-1 rounded-2xl px-4 py-3">
+        <span className="bg-muted-foreground/60 h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:-0.3s]" />
+        <span className="bg-muted-foreground/60 h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:-0.15s]" />
+        <span className="bg-muted-foreground/60 h-1.5 w-1.5 animate-bounce rounded-full" />
       </div>
     </div>
   );
@@ -258,7 +254,7 @@ export function ChatInterface() {
           <div className="flex h-full items-center justify-center">
             <div className="space-y-1 text-center">
               <p className="text-base font-medium">What can I help you with?</p>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-muted-foreground text-sm">
                 I can check weather or search the web in real time.
               </p>
             </div>
@@ -284,8 +280,8 @@ export function ChatInterface() {
                 className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 {m.role === "user" ? (
-                  <div className="max-w-[80%] rounded-2xl bg-primary px-4 py-2.5 text-primary-foreground">
-                    <p className="whitespace-pre-wrap text-sm">{textContent}</p>
+                  <div className="bg-primary text-primary-foreground max-w-[80%] rounded-2xl px-4 py-2.5">
+                    <p className="text-sm whitespace-pre-wrap">{textContent}</p>
                   </div>
                 ) : (
                   <div className="max-w-[85%] space-y-2">
@@ -300,8 +296,8 @@ export function ChatInterface() {
 
                     {/* Streamed text response */}
                     {textContent && (
-                      <div className="rounded-2xl bg-muted px-4 py-2.5">
-                        <p className="whitespace-pre-wrap text-sm">
+                      <div className="bg-muted rounded-2xl px-4 py-2.5">
+                        <p className="text-sm whitespace-pre-wrap">
                           {textContent}
                         </p>
                       </div>
@@ -317,7 +313,7 @@ export function ChatInterface() {
 
           {error && (
             <div className="flex justify-center">
-              <p className="text-sm text-destructive">Error: {error.message}</p>
+              <p className="text-destructive text-sm">Error: {error.message}</p>
             </div>
           )}
 

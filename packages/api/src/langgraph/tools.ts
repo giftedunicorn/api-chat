@@ -1,11 +1,10 @@
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 
-import {
-  executeBraveSearch,
-  type SearchSuccess,
-} from "../tools/brave-search";
-import { executeWeather, type WeatherSuccess } from "../tools/weather";
+import type { SearchSuccess } from "../tools/brave-search";
+import type { WeatherSuccess } from "../tools/weather";
+import { executeBraveSearch } from "../tools/brave-search";
+import { executeWeather } from "../tools/weather";
 
 /**
  * LangChain-compatible weather tool.

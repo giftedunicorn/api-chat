@@ -3,8 +3,6 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 
 import { appRouter, createTRPCContext } from "@acme/api";
 
-import { auth } from "~/auth/server";
-
 /**
  * Configure basic CORS headers
  * You should extend this to match your needs
@@ -29,11 +27,7 @@ const handler = async (req: NextRequest) => {
     endpoint: "/api/trpc",
     router: appRouter,
     req,
-    createContext: () =>
-      createTRPCContext({
-        auth: auth,
-        headers: req.headers,
-      }),
+    createContext: () => createTRPCContext(),
     onError({ error, path }) {
       console.error(`>>> tRPC Error on '${path}'`, error);
     },
