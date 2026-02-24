@@ -28,6 +28,7 @@
     "@langchain/core": "catalog:",
     "@langchain/google-genai": "catalog:",
     "@langchain/langgraph": "catalog:",
+    "@t3-oss/env-core": "^0.13.10",
     "@trpc/server": "catalog:",
     "ai": "catalog:",
     "superjson": "2.2.3",

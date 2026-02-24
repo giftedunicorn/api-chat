@@ -1,9 +1,11 @@
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import { createReactAgent } from "@langchain/langgraph/prebuilt";
 
+import { env } from "../env";
 import { braveSearchLCTool, weatherLCTool } from "./tools";
 
 const model = new ChatGoogleGenerativeAI({
+  apiKey: env.GEMINI_API_KEY,
   model: "gemini-2.0-flash",
   streaming: true,
 });

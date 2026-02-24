@@ -1,3 +1,5 @@
+import { env } from "../env";
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface BraveWebResult {
@@ -30,7 +32,7 @@ export async function executeBraveSearch({
   query: string;
   count?: number;
 }): Promise<SearchResult> {
-  const apiKey = process.env.BRAVE_SEARCH_API_KEY;
+  const apiKey = env.BRAVE_API_KEY;
   if (!apiKey) {
     return {
       error:

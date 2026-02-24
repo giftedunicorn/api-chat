@@ -9,7 +9,7 @@ import { env } from "~/env";
 export const maxDuration = 60;
 
 // Validate the API key at startup
-void env.GOOGLE_GENERATIVE_AI_API_KEY;
+void env.GEMINI_API_KEY;
 
 export async function POST(req: Request) {
   const { messages } = (await req.json()) as { messages: UIMessage[] };

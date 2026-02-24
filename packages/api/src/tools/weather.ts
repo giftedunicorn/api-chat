@@ -58,7 +58,12 @@ export async function executeWeather({
     return { error: `Location "${location}" not found.` };
   }
 
-  const { latitude, longitude, name, country } = geoData.results[0]!;
+  const { latitude, longitude, name, country } = geoData.results[0] ?? {
+    latitude: 0,
+    longitude: 0,
+    name: "",
+    country: "",
+  };
 
   const weatherRes = await fetch(
     `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +

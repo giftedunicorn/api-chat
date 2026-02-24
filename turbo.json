@@ -47,7 +47,9 @@
   },
   "globalEnv": [
     "POSTGRES_URL",
-    "PORT"
+    "PORT",
+    "GEMINI_API_KEY",
+    "BRAVE_API_KEY"
   ],
   "globalPassThroughEnv": [
     "NODE_ENV",
